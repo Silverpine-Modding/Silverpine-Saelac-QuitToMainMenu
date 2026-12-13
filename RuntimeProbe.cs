@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace Silverpine.QuitToMainMenu;
 
-internal static class RuntimeProbe
+internal static partial class RuntimeProbe
 {
     private static readonly List<string> report = new();
     private static string root = "";
@@ -22,6 +22,7 @@ internal static class RuntimeProbe
     private static bool failNextLoad;
     private static float deadline;
     private static bool started;
+    private static int appliedPlayerProperties;
     private static readonly List<string> npcErrors = new();
     private static readonly List<CustomContentDefinition_NPC> npcFixtures = new();
 
@@ -38,6 +39,8 @@ internal static class RuntimeProbe
         var harmony = new Harmony(Plugin.Guid + ".tests");
         harmony.Patch(AccessTools.Method(typeof(InferenceServerSetupHandler), "SetUp"), prefix: new HarmonyMethod(typeof(RuntimeProbe), nameof(SkipInference)));
         harmony.Patch(AccessTools.Method(typeof(SerializationManager), "Load"), prefix: new HarmonyMethod(typeof(RuntimeProbe), nameof(FailLoad)));
+        harmony.Patch(AccessTools.Method(typeof(MainMenuUI), "SetPlayerProperties"),
+            finalizer: new HarmonyMethod(typeof(RuntimeProbe), nameof(PlayerPropertiesApplied)));
         Application.logMessageReceived += (message, stack, type) =>
         {
             if ((type == LogType.Error || type == LogType.Exception) &&
@@ -47,6 +50,10 @@ internal static class RuntimeProbe
     }
 
     private static bool SkipInference() => false;
+    private static void PlayerPropertiesApplied(Exception? __exception)
+    {
+        if (__exception == null) appliedPlayerProperties++;
+    }
     private static void FailLoad(string path)
     {
         if (failNextLoad && path == SessionReturn.StartupPath)
@@ -154,6 +161,7 @@ internal static class RuntimeProbe
         .Single(n => n.customContentName == npcFixtures[1].customContentName).GetComponent<NeuralNPC>();
     private static IEnumerator StartGame(bool custom = false)
     {
+        int previousProperties = appliedPlayerProperties;
         Native.Field<Button>(MainMenuUI.Instance, "newGameButton").onClick.Invoke();
         if (custom)
         {
@@ -166,6 +174,10 @@ internal static class RuntimeProbe
         while (MainMenuUI.Instance.IsOpen()) yield return null;
         while (BlackScreen.Instance.IsActive()) yield return null;
         yield return Frames(20);
+        Check(appliedPlayerProperties == previousProperties + 1,
+            "New Game successfully applies the selected player's properties before equipment");
+        Check(Player.Instance.smallSprite != null || Player.Instance.entityMover.upSprite != null,
+            "New Game initializes the player's walking sprites");
         if (DialogBox.Instance.isOpen) DialogBox.Instance.CloseBox();
         if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("Saelac.Silverpine.StartingInventory"))
             Check(Player.Instance.worldInventory.inventory.gold == 9999, "Starting Inventory applies on every New Game");
@@ -321,6 +333,11 @@ internal static class RuntimeProbe
             Native.Field<List<string>?>(MainMenuUI.Instance, "customContentErrors") != null) yield return null;
         yield return Frames(12);
         Check(Application.persistentDataPath == Path.Combine(root, "TestData"), "Persistent data is isolated from the user's profile");
+        if (File.Exists(Path.Combine(root, "quit-to-menu-test.sprite-regression")))
+        {
+            yield return CheckSpriteSwitching();
+            yield break;
+        }
         CreateNpcFixtures();
         if (File.Exists(Path.Combine(root, "quit-to-menu-test.npc-regression")))
         {

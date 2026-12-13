@@ -1,6 +1,6 @@
 # Quit to Main Menu
 
-Version **1.0.2**, by **Saelac and ChatGPT**.
+Version **1.0.3**, by **Saelac and ChatGPT**.
 
 [Download the latest release](https://github.com/Silverpine-Modding/Silverpine-Saelac-QuitToMainMenu/releases/latest)
 
@@ -16,7 +16,7 @@ The button follows the menu navigation controls' enabled state, including parent
 
 ## Installation
 
-Requires BepInEx 5 and [**ModdingTools 1.12.1 or newer**](https://github.com/Silverpine-Modding/Silverpine-Saelac-Modding-Tools/releases/latest). Close Silverpine and extract `QuitToMainMenu-1.0.2.zip` into the game directory; it contains `BepInEx/plugins/QuitToMainMenu/`. Alternatively, put the standalone `QuitToMainMenu.dll` in that folder. Keep only one copy of the plugin, then restart Silverpine. No game assemblies or existing saves are changed by installation.
+Requires BepInEx 5 and [**ModdingTools 1.12.1 or newer**](https://github.com/Silverpine-Modding/Silverpine-Saelac-Modding-Tools/releases/latest). Close Silverpine and extract `QuitToMainMenu-1.0.3.zip` into the game directory; it contains `BepInEx/plugins/QuitToMainMenu/`. Alternatively, put the standalone `QuitToMainMenu.dll` in that folder. Keep only one copy of the plugin, then restart Silverpine. No game assemblies or existing saves are changed by installation.
 
 ## Session handling
 
@@ -26,6 +26,7 @@ Requires BepInEx 5 and [**ModdingTools 1.12.1 or newer**](https://github.com/Sil
 - Creates a new startup run ID before load-completion callbacks. Loading a saved game restores that save's original ID. Each later return gets a distinct ID.
 - Defers `CustomNPCManager.SpawnInNPCs` only during startup restoration, avoiding duplicate custom-slot registration on the next New Game. Other native load callbacks and ordinary save loads keep running.
 - Restores the existing menu's character portraits, Continue preview, camera pan, input block, and controls. Custom character selection is supported.
+- Safely releases restored built-in portraits when leaving the menu again: collects live sprites and textures before unloading, deduplicates resources, and ignores stale references so character initialization can finish.
 - Removes native character-creation callbacks that still reference replaced players. Includes compatibility for Starting Inventory 1.0.1's menu-instance guard and QOL Char Selector's portrait cache.
 
 Startup snapshots and temporary recovery saves are stored in `BepInEx/cache/QuitToMainMenu/`. They have no `.savmeta` entry and do not appear in Continue or the save list. A failed transition attempts to restore the unsaved run and its ModdingTools companion data. If recovery also fails, the log identifies the retained recovery file. Normal exit removes the current startup snapshot.
@@ -67,9 +68,15 @@ dotnet build .\Tests\Isolation\Isolation.csproj -c Release
 .\Tests\Run-RuntimeChecks.ps1
 # Add -AllMods to load installed plugin folders, loose DLLs and preloader patchers,
 # excluding the update checker. -NpcRegressionOnly runs the focused spawn regression.
+# -SpriteRegressionOnly checks every built-in/sample custom character across returns,
+# including completed initialization, starting equipment and all four walking directions.
 ```
 
 The harness requires a marked test copy and a preloader patch that redirects `Application.persistentDataPath` into that copy. It skips inference setup. It exercises the actual buttons, screen-space raycasts, live resolution changes (16:9, 4:3, and 16:10), visibility, cancellation, repeated returns and character creation, built-in/custom portraits, Continue, save/mod payload isolation, and recovery from an injected load failure. Offscreen captures verify the native UI without displaying a desktop window. `-TestRoot` can reuse a marked copy under `artifacts`; each run resets only that copy's test saves and plugins. The all-mods suite supplies a fixed Starting Inventory fixture. Never install the test build or isolation patcher into the normal game.
+
+## Version 1.0.3 — 2026-12-13
+
+Fixed a failure when starting another character after returning to the menu. Native portrait cleanup could access an unloaded sprite and abort `SetPlayerProperties`; subsequent automatic equipment then failed in `EntityMover.SetShadowToDirection` because the new player's sprites were unset. After a return, portrait cleanup now gathers and deduplicates live sprites/textures before unloading them, and tolerates stale references. Added a focused character-switch regression and explicit successful-initialization checks to the existing runtime suite.
 
 ## Version 1.0.2 — 2026-10-29
 

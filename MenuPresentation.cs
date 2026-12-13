@@ -80,6 +80,31 @@ internal static class MenuPresentation
         claimed.Clear();
     }
 
+    internal static void UnloadRestoredPortraits()
+    {
+        var pending = (List<CharacterField>)AccessTools.Field(typeof(CharacterField), "toUnload").GetValue(null);
+        var sprites = new HashSet<Sprite>();
+        var textures = new HashSet<Texture2D>();
+        // Unloading a texture can invalidate other sprites backed by it. Gather
+        // live resources before unloading anything, and tolerate stale menu rows.
+        foreach (CharacterField field in pending)
+        {
+            if (field == null) continue;
+            Sprite sprite = Native.Field<Sprite>(field, "loadedSprite");
+            if (sprite != null)
+            {
+                sprites.Add(sprite);
+                if (sprite.texture != null) textures.Add(sprite.texture);
+            }
+            Native.Set(field, "loadedSprite", null);
+        }
+        pending.Clear();
+        foreach (Sprite sprite in sprites)
+            if (sprite != null) Resources.UnloadAsset(sprite);
+        foreach (Texture2D texture in textures)
+            if (texture != null) Resources.UnloadAsset(texture);
+    }
+
     private static void RefreshContinue(MainMenuUI menu)
     {
         Button button = Native.Field<Button>(menu, "continueButton");

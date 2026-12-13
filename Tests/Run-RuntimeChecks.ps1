@@ -1,4 +1,4 @@
-param([switch]$AllMods, [switch]$NpcRegressionOnly, [string]$TestRoot = '')
+param([switch]$AllMods, [switch]$NpcRegressionOnly, [switch]$SpriteRegressionOnly, [string]$TestRoot = '')
 $ErrorActionPreference = 'Stop'
 $gameRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
 $reuse = [bool]$TestRoot
@@ -17,6 +17,9 @@ Set-Content -LiteralPath (Join-Path $testRoot 'quit-to-menu-test.instance') -Val
 $regressionMarker = Join-Path $testRoot 'quit-to-menu-test.npc-regression'
 if ($NpcRegressionOnly) { Set-Content -LiteralPath $regressionMarker -Value 'Run the repeated custom NPC spawn regression.' }
 elseif (Test-Path -LiteralPath $regressionMarker) { Remove-Item -LiteralPath $regressionMarker }
+$spriteMarker = Join-Path $testRoot 'quit-to-menu-test.sprite-regression'
+if ($SpriteRegressionOnly) { Set-Content -LiteralPath $spriteMarker -Value 'Check character switches and starting equipment after returning to the menu.' }
+elseif (Test-Path -LiteralPath $spriteMarker) { Remove-Item -LiteralPath $spriteMarker }
 if (!$reuse) {
 foreach ($file in @('Silverpine.exe','UnityPlayer.dll','UnityCrashHandler64.exe','winhttp.dll','doorstop_config.ini')) {
     Copy-Item -LiteralPath (Join-Path $gameRoot $file) -Destination $testRoot

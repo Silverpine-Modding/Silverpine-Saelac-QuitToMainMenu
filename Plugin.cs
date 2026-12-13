@@ -13,7 +13,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "Saelac.Silverpine.QuitToMainMenu";
     public const string Name = "Quit to Main Menu";
-    public const string Version = "1.0.2";
+    public const string Version = "1.0.3";
     internal static ManualLogSource Log = null!;
 
     private void Awake()
@@ -74,6 +74,17 @@ internal static class FreshIdentityPatch
     {
         if (SessionReturn.RestoringStartup)
             Native.RunId.SetValue(__instance, SessionReturn.NextRunId);
+    }
+}
+
+[HarmonyPatch(typeof(CharacterField), nameof(CharacterField.UnloadAllSprites))]
+internal static class ReturnedPortraitCleanupPatch
+{
+    private static bool Prefix()
+    {
+        if (!SessionReturn.HasReturned) return true;
+        MenuPresentation.UnloadRestoredPortraits();
+        return false;
     }
 }
 
