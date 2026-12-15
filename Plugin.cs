@@ -1,5 +1,6 @@
 using System;
-using System.Collections;
+using System.Collections.Generic;
+using System.Reflection.Emit;
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -13,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "Saelac.Silverpine.QuitToMainMenu";
     public const string Name = "Quit to Main Menu";
-    public const string Version = "1.0.3";
+    public const string Version = "1.0.4";
     internal static ManualLogSource Log = null!;
 
     private void Awake()
@@ -23,6 +24,7 @@ public sealed class Plugin : BaseUnityPlugin
         RuntimeProbe.Install();
 #endif
         new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+        Application.quitting += SessionReturn.Shutdown;
         Log.LogInfo("Quit to Main Menu installed; native save-load lifecycle and ModdingTools 1.12.1 integration enabled.");
     }
     // Silverpine destroys the bootstrap plugin host. Process-wide patches remain installed.
@@ -99,6 +101,85 @@ internal static class DeferMenuNpcSpawningPatch
     private static bool Prefix() => !SessionReturn.RestoringStartup;
 }
 
+[HarmonyPatch(typeof(MiniResourcesUI), "Subscribe")]
+internal static class StatusSubscriptionPatch
+{
+    // A real load subscribes during Deserialize. New Game subscribes when
+    // character creation finishes, so the intermediate menu needs neither.
+    private static bool Prefix() => !SessionReturn.RestoringStartup;
+}
+
+[HarmonyPatch(typeof(Player), "UpdateClothedSprite")]
+internal static class StartupAppearancePatch
+{
+    // Some equipment mods request a redraw in a delayed load callback. The
+    // startup player has no appearance until native character setup runs.
+    private static bool Prefix(Player __instance) =>
+        !SessionReturn.RestoringStartup || __instance != Player.Instance;
+}
+
+// Silverpine rereads SILC archives to restore portraits. Pre-1.7 archives
+// can use a legacy compression flag instead of a filename hash. Adapt
+// only that field read, leaving the native decoder and hash validation intact.
+[HarmonyPatch(typeof(SILCFile), nameof(SILCFile.Deserialize))]
+internal static class LegacyArchivePatch
+{
+    private static readonly AccessTools.FieldRef<VersionSafeStorage, Dictionary<string, object>> Fields =
+        AccessTools.FieldRefAccess<VersionSafeStorage, Dictionary<string, object>>("storage");
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var getInt = AccessTools.Method(typeof(VersionSafeStorage), nameof(VersionSafeStorage.GetInt));
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(getInt))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = AccessTools.Method(typeof(LegacyArchivePatch), nameof(ReadArchiveInt));
+            }
+            yield return instruction;
+        }
+    }
+
+    private static int ReadArchiveInt(VersionSafeStorage storage, string name, int fallback)
+    {
+        var fields = Fields(storage);
+        if (name == "hash" && !fields.ContainsKey(name) &&
+            fields.TryGetValue("compressed", out var flag) && flag is false &&
+            fields.TryGetValue("version", out var version) && version is string release &&
+            release.StartsWith("Release ", StringComparison.Ordinal) &&
+            System.Version.TryParse(release.Substring("Release ".Length), out var parsed) &&
+            parsed.Major == 1 && parsed.Minor < 7)
+        {
+            storage.GetBool("compressed", false);
+            return fallback;
+        }
+        return storage.GetInt(name, fallback);
+    }
+}
+
+[HarmonyPatch(typeof(MainMenuUI), nameof(MainMenuUI.Close))]
+internal static class MenuClosedPatch
+{
+    [HarmonyPriority(Priority.Last)]
+    private static void Prefix(MainMenuUI __instance, bool __runOriginal)
+    {
+        // Release the override before Close decrements its own input count.
+        if (__runOriginal && SessionReturn.ReturnedMenuOpen && __instance.IsOpen()) SessionReturn.MenuClosed();
+    }
+}
+
+[HarmonyPatch(typeof(MainMenuUI), "SetPlayerProperties")]
+internal static class RestoredPlayerPatch
+{
+    // Finish catches and reports failures internally. A load that returned
+    // normally is not enough to prove that the recovery player was restored.
+    private static void Postfix(bool __runOriginal)
+    {
+        if (__runOriginal) SessionReturn.PlayerPropertiesApplied();
+    }
+}
+
 [HarmonyPatch(typeof(Player), nameof(Player.IsInputBlocked))]
 internal static class MenuInputPatch
 {
@@ -106,16 +187,14 @@ internal static class MenuInputPatch
     {
         // Player.Deserialize resets its counter ten frames later. A visible returned
         // menu must remain modal even if that delayed callback is still pending.
-        if (SessionReturn.Busy || (SessionReturn.HasReturned && MainMenuUI.Instance != null && MainMenuUI.Instance.IsOpen()))
-            __result = true;
+        if (SessionReturn.BlockPlayerInput) __result = true;
     }
 }
 
 [HarmonyPatch(typeof(ActionQueue), nameof(ActionQueue.ProcessTurn))]
 internal static class MenuTurnPatch
 {
-    private static bool Prefix() => !SessionReturn.Busy &&
-        !(SessionReturn.HasReturned && MainMenuUI.Instance != null && MainMenuUI.Instance.IsOpen());
+    private static bool Prefix() => !SessionReturn.Busy && !SessionReturn.ReturnedMenuOpen;
 }
 
 internal static class Native

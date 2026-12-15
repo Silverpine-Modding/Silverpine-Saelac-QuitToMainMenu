@@ -80,6 +80,7 @@ internal static partial class RuntimeProbe
             Check(appliedPlayerProperties == previousProperties + 1,
                 "Character initialization completes: " + row.defaultCharacterName);
             Check(spriteFailure == null, "Starting items equip without a shadow exception: " + row.defaultCharacterName);
+            CheckHud();
             var player = Player.Instance;
             var mover = player.entityMover;
             report.Add($"SPRITES {row.defaultCharacterName}: small={player.smallSprite}, nude={player.nudeSmallSprite}, " +
@@ -97,6 +98,7 @@ internal static partial class RuntimeProbe
                 "Only the live player receives starting equipment: " + row.defaultCharacterName);
             if (DialogBox.Instance.isOpen) DialogBox.Instance.CloseBox();
             yield return ReturnToMenu();
+            Check(!Native.Field<Button>(menu, "continueButton").interactable, "No saves keeps Continue disabled");
         }
     }
 }

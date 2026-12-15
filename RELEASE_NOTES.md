@@ -1,13 +1,17 @@
-# Quit to Main Menu 1.0.3
+# Quit to Main Menu 1.0.4
 
-Fixes the `EntityMover.SetShadowToDirection` null-reference error when starting another character after returning to the main menu.
+This update fixes hotkeys that could stay disabled after a canceled transition, duplicate status-bar subscriptions on New Game, stale confirmation clicks and character details that could disagree with the visible selection. Returning during the camera fade no longer leaves a black overlay.
 
-The earlier failure occurs during built-in portrait cleanup: accessing an unloaded sprite aborts character initialization, leaving the player's sprite fields unset when starting items are equipped. After returning to the menu, cleanup now gathers live portrait sprites and textures before unloading, deduplicates them, and skips stale references. The native character setup and equipment callbacks then run normally.
+The button no longer checks the disk every frame. Continue reads the newest save once per refresh and disables itself when the corresponding save is missing. Portrait cleanup now groups repeated sprite scans. The plugin also releases generated sprites on return and avoids redrawing equipment before the menu player has a character.
 
-The runtime checks now verify that player properties were successfully applied, rather than accepting a closed menu as proof of successful character creation. A focused regression switches through all six built-in characters and the sample custom character, checks automatic equipment and every walking direction, and returns to the menu between characters.
+Legacy uncompressed SILC archives now use their original compression flag when the filename hash is absent. Archives with a hash keep the game's existing validation. This resolves the repeated `compressed stored but never retrieved` message for the legacy sample character without changing archive files.
 
-**Requirements:** Silverpine 1.7.3, BepInEx 5, and [ModdingTools 1.12.1 or newer](https://github.com/Silverpine-Modding/Silverpine-Saelac-Modding-Tools/releases/latest).
+A damaged startup snapshot or failed mod capture cancels the return before the run is replaced. Recovery checks the restored player, run ID, mod data and delayed load callbacks. If recovery fails, the game reports the retained recovery file. Keep its matching companion alongside it.
 
-**Installation:** Close the game, extract `QuitToMainMenu-1.0.3.zip` into the game directory, and restart. The ZIP contains `BepInEx/plugins/QuitToMainMenu/`. Keep only one copy of the plugin. Existing saves are unchanged.
+## Installation
 
-**Validation:** 197 isolated runtime checks passed with the installed mod set: 78 character-switch checks plus 119 menu, Continue, save-data, custom-NPC and recovery checks. Release build: zero warnings/errors; test code excluded.
+Close Silverpine and extract `QuitToMainMenu-1.0.4.zip` into the game directory. Keep a single copy of the DLL in `BepInEx/plugins/QuitToMainMenu/`. Requires Silverpine 1.7.3, BepInEx 5 and [ModdingTools 1.12.1 or newer](https://github.com/Silverpine-Modding/Silverpine-Saelac-Modding-Tools/releases/latest).
+
+## Verification
+
+653 isolated checks passed with ModdingTools 1.15.0. The core suite passed 255 checks, the installed mod suite passed 260 and the character-switch suite passed 138. These include fresh launches starting with Continue, explicit Load, NPC memory isolation, all eight menu tabs, four resolutions, recovery failures and starting equipment for all six built-in characters and the sample custom character. Tests used a temporary profile and skipped inference setup. The release DLL excludes the test harness.

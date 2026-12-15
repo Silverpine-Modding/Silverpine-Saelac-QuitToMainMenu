@@ -1,6 +1,6 @@
 # Quit to Main Menu
 
-Version **1.0.3**, by **Saelac and ChatGPT**.
+Version **1.0.4**, by **Saelac and ChatGPT**.
 
 [Download the latest release](https://github.com/Silverpine-Modding/Silverpine-Saelac-QuitToMainMenu/releases/latest)
 
@@ -16,7 +16,7 @@ The button follows the menu navigation controls' enabled state, including parent
 
 ## Installation
 
-Requires BepInEx 5 and [**ModdingTools 1.12.1 or newer**](https://github.com/Silverpine-Modding/Silverpine-Saelac-Modding-Tools/releases/latest). Close Silverpine and extract `QuitToMainMenu-1.0.3.zip` into the game directory; it contains `BepInEx/plugins/QuitToMainMenu/`. Alternatively, put the standalone `QuitToMainMenu.dll` in that folder. Keep only one copy of the plugin, then restart Silverpine. No game assemblies or existing saves are changed by installation.
+Requires BepInEx 5 and [**ModdingTools 1.12.1 or newer**](https://github.com/Silverpine-Modding/Silverpine-Saelac-Modding-Tools/releases/latest). Close Silverpine and extract `QuitToMainMenu-1.0.4.zip` into the game directory. Alternatively, put the standalone `QuitToMainMenu.dll` in `BepInEx/plugins/QuitToMainMenu/`. Keep only one copy of the plugin, then restart Silverpine. Installation leaves game assemblies and existing saves unchanged.
 
 ## Session handling
 
@@ -31,7 +31,9 @@ Requires BepInEx 5 and [**ModdingTools 1.12.1 or newer**](https://github.com/Sil
 
 Startup snapshots and temporary recovery saves are stored in `BepInEx/cache/QuitToMainMenu/`. They have no `.savmeta` entry and do not appear in Continue or the save list. A failed transition attempts to restore the unsaved run and its ModdingTools companion data. If recovery also fails, the log identifies the retained recovery file. Normal exit removes the current startup snapshot.
 
-If startup capture fails, normal gameplay remains available and the return button stays disabled for that process; the BepInEx log explains the error.
+If startup capture fails, the button stays disabled until the next launch. The plugin checks the startup snapshot again when you confirm. If the file is missing or damaged, save your current run normally and restart Silverpine. A failed recovery save or mod payload capture also cancels the return before world replacement. If rollback fails, keep the recovery file and any matching `.moddingtools` file together.
+
+New Game starts without the prior run's NPC memories. Continue and Load restore the memories in the chosen save. The plugin never deletes the original save when you quit to the menu.
 
 ## Mod integration
 
@@ -60,11 +62,9 @@ dotnet build .\QuitToMainMenu.csproj -c Release -p:GameDir="C:\Games\Silverpine"
 
 Game assemblies and dependency DLLs are not included in this repository. The remaining runtime-test commands assume the source is located at `Plugin Development/QuitToMainMenu` inside the game directory, as in the development workspace.
 
-The developer runtime harness is excluded from the normal build. To enable it:
+The test runner builds its own probe and isolation patcher. Both are excluded from the normal build.
 
 ```powershell
-dotnet build .\QuitToMainMenu.csproj -c Release -p:RuntimeTests=true -o '..\..\artifacts\ReturnMenuInvestigation-20261029\test-plugin'
-dotnet build .\Tests\Isolation\Isolation.csproj -c Release
 .\Tests\Run-RuntimeChecks.ps1
 # Add -AllMods to load installed plugin folders, loose DLLs and preloader patchers,
 # excluding the update checker. -NpcRegressionOnly runs the focused spawn regression.
@@ -72,7 +72,17 @@ dotnet build .\Tests\Isolation\Isolation.csproj -c Release
 # including completed initialization, starting equipment and all four walking directions.
 ```
 
-The harness requires a marked test copy and a preloader patch that redirects `Application.persistentDataPath` into that copy. It skips inference setup. It exercises the actual buttons, screen-space raycasts, live resolution changes (16:9, 4:3, and 16:10), visibility, cancellation, repeated returns and character creation, built-in/custom portraits, Continue, save/mod payload isolation, and recovery from an injected load failure. Offscreen captures verify the native UI without displaying a desktop window. `-TestRoot` can reuse a marked copy under `artifacts`; each run resets only that copy's test saves and plugins. The all-mods suite supplies a fixed Starting Inventory fixture. Never install the test build or isolation patcher into the normal game.
+The harness redirects `Application.persistentDataPath` into a marked game copy, skips inference setup and uses sample content. The full suite exercises every menu tab, screen-space raycasts, live resolution changes, cancellation, repeated games, portraits, NPC memories, save data and failure recovery. It relaunches the isolated game to test starting with Continue and using the Load picker. The all-mods suite supplies a fixed Starting Inventory fixture.
+
+The runner keeps reports, logs and offscreen captures under `artifacts/QuitToMenuResults-*` and removes newly created game copies by default. Use `-KeepTestCopy` to retain a copy and `-TestRoot` to reuse it. Reuse resets the marked copy's test saves, plugins and patchers. Never install the test build or isolation patcher in the normal game.
+
+## Version 1.0.4 — 2026-12-15
+
+- Removed per-frame disk checks, repeated menu lookups and redundant layout writes. Continue reads the newest slot once and checks that its save exists.
+- Fixed stale confirmations, stuck hotkeys on failed returns, duplicate status updates, mismatched character details and a black screen after leaving during a camera fade.
+- Batched portrait cleanup and released queued sprites and textures during snapshot loads. Equipment mods can finish restoring their state before the new player has an appearance.
+- Added compatibility for legacy uncompressed character archives. The game still checks filename hashes when present.
+- Verified startup data before replacing the world. Failed mod captures cancel the return, and delayed equipment failures during rollback preserve recovery data.
 
 ## Version 1.0.3 — 2026-12-13
 
